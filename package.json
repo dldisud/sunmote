@@ -2,9 +2,9 @@
   "name": "sunmote",
   "version": "0.1.0",
   "private": true,
-  "license": "MIT",
-  "description": "Path traces dust, smoke and clouds with WebGPU",
-  "scripts": { "view": "node tools/serve.mjs" },
+  "license": "MIT AND GPL-3.0-or-later",
+  "description": "Simulates dust and smoke and path traces them, with WebGPU",
+  "scripts": { "view": "node tools/serve.mjs", "dust": "node dust/simulate.mjs examples/blast.json" },
   "engines": { "node": ">=20.11" },
   "type": "module",
   "dependencies": { "playwright-core": "1.63.0" }
