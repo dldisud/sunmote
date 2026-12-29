@@ -3,8 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "license": "MIT AND GPL-3.0-or-later",
-  "description": "Simulates dust and smoke and path traces them, with WebGPU",
-  "scripts": { "view": "node tools/serve.mjs", "dust": "node dust/simulate.mjs examples/blast.json" },
+  "description": "GPU dust and cloth simulation and volume path tracing for Blender users, with WebGPU",
+  "scripts": { "view": "node tools/serve.mjs", "dust": "node dust/simulate.mjs examples/blast.json", "cloth": "node cloth/simulate.mjs" },
   "engines": { "node": ">=20.11" },
   "type": "module",
   "dependencies": { "playwright-core": "1.63.0" }

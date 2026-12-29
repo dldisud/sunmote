@@ -1,21 +1,23 @@
 # Sunmote
 
-Dust and smoke on the GPU, in two parts that also work alone:
+The slow parts of a Blender shot, moved to the GPU. Modelling, animation and everything else stays in Blender. Three programs that also work alone:
 
-- **a solver** that blows dust around, like Blender's gas simulation (`dust/`)
-- **a path tracer** that lights and draws it, like Cycles volumes (`cli.mjs`, `index.html`)
+| | does the work of | example | Blender | Sunmote |
+|---|---|---|---|---|
+| `dust/` | gas simulation (Mantaflow) | 96 frames of a blast | 136.1 s | **3.9 s** |
+| `cloth/` | cloth simulation | 120 frames of a cloak | 40.1 s | **3.3 s** |
+| `cli.mjs`, `index.html` | Cycles, for volumes only | one 1080p frame at equal noise | 15.1 s | **0.4 s** |
 
-Both run in Chrome through WebGPU, without vendor specific code. Modelling and everything else stays in Blender or wherever you do it.
+They run in Chrome through WebGPU, without vendor specific code. Measured on a Radeon RX 9060 XT and a Ryzen 5 9600, see [Speed](#speed) for the conditions.
 
 ![A blast of dust, simulated and rendered with Sunmote](docs/blast.gif)
-
-This clip has 96 frames. The solver took 3.9 s for all of them.
+![A cloak in the wind, solved with Sunmote and drawn in Blender](docs/cloak.gif)
 
 ## Speed
 
-Radeon RX 9060 XT, Ryzen 5 9600, Windows 11, Blender 5.3.1.
+Radeon RX 9060 XT, Ryzen 5 9600, Windows 11, Blender 5.3.1. The machine was in normal use and not idle, which costs the CPU solvers of Blender some time.
 
-### Simulation
+### Dust
 
 `examples/blast.json`, 96 frames, 128 x 96 x 64 cells with noise at twice that:
 
@@ -24,9 +26,25 @@ Radeon RX 9060 XT, Ryzen 5 9600, Windows 11, Blender 5.3.1.
 | Blender, on the CPU | 136.1 s |
 | Sunmote, on the GPU | 3.9 s |
 
-Other programs were running during the Blender bake, so expect it to be somewhat faster on an idle machine. The flow is turbulent, so the two never match cell by cell. Up to frame 60 the total amount of dust stays within 4 %, and its mean height within 10 %. Later the dust fades faster in Blender (14 % less at frame 90).
+The flow is turbulent, so the two never match cell by cell. Up to frame 60 the total amount of dust stays within 4 %, and its mean height within 10 %. Later the dust fades faster in Blender (14 % less at frame 90).
 
 ![Sunmote above, Blender below, frames 17, 30 and 50, both drawn with Sunmote](docs/compare_dust.png)
+
+### Cloth
+
+`examples/cloak.py`, 9,900 points, 120 frames, 8 steps per frame, self collision, seven body pieces:
+
+| | time |
+|---|---|
+| Blender, on the CPU | 40.1 s |
+| Sunmote, on the GPU, with saving | 3.3 s |
+
+- Starting Chrome takes 1 to 2 s more, taking the cloth out of the file and putting it back a few seconds.
+- Small cloths gain less: a sheet of 3,721 points without self collision, 60 frames, took 2.6 s in Blender and 0.9 s here.
+- The points are 2.1 cm apart in the median (4.0 cm on average) for a cloak of 1.1 m. Stretch, jitter and folds measure the same within a few percent, and neither cloth enters the body.
+- Small differences grow where a cloth is out of balance. A sheet dropped on a ball slides off in both, but about 20 frames earlier here.
+
+![Sunmote above, Blender below, frames 28, 44, 62, 82 and 95](docs/compare_cloth.png)
 
 ### Rendering
 
@@ -77,9 +95,34 @@ node dust/simulate.mjs examples/blast.json --out=out/dust_%04d
 node cli.mjs --volume=out/dust_%04d.json --frames=1:96 --scene=examples/blast_view.json --spp=20 --out=out/frame_%04d
 ```
 
-`--help` lists the options of both. `--cpu` renders without a GPU, slowly.
+Cloth from your own Blender file:
+
+```
+blender -b shot.blend -P cloth/from_blender.py -- Cloak out/cloak
+node cloth/simulate.mjs out/cloak
+blender -b shot.blend -P cloth/to_blender.py -- Cloak out/cloak.pc2 shot_cloth.blend
+```
+
+`Cloak` is the name of the object with the cloth modifier. The last step switches that modifier off, puts a Mesh Cache in its place and saves a new file, yours is not changed. To try it without a file of your own, make the example first:
+
+```
+blender -b --factory-startup -P examples/cloak.py -- out/shot.blend
+```
+
+`--help` lists the options of every program. `--cpu` renders without a GPU, slowly.
 
 The EXR holds linear colour with the sky and ground included, alpha, and albedo guides for a denoiser. No denoiser is included.
+
+## What the cloth solver can do
+
+It reads the settings of the cloth modifier: quality steps, mass, stiffness and damping, pin group, collision and self collision. It works with
+
+- a mesh of quads where no point has more than eight springs, so a grid or something close to it
+- pinned points that follow the movement of the object
+- bodies that move as solids. Every separate piece is treated as convex, so split a character into limbs
+- wind objects, without falloff
+
+It stops with a message when the cloth or a body is bent by a modifier such as an armature, and when the cloth has triangles. Pressure, sewing, internal springs and shrinking are ignored. `cloth/compare_blender.py` solves the same cloth in Blender.
 
 ## Dust scenes
 
@@ -121,9 +164,9 @@ blender -b -P tools/vdb2volume.py -- dust_0001.vdb dust_0001 density
 
 ## Limits
 
-- The solver has a solid floor and open sides. No obstacles, heat, fire or liquids.
+- The dust solver has a solid floor and open sides. No obstacles, heat, fire or liquids.
 - Big scenes need disk space: the example writes 12.6 MB per frame.
-- The renderer draws one volume. No meshes, no fire, no coloured density.
+- The renderer draws one volume. No meshes, so cloth is drawn in Blender, no fire, no coloured density.
 - The sun is a point in the sky, so shadows have no penumbra.
 - Only a Radeon RX 9060 XT on Windows and Chrome's software adapter have been tested.
 
@@ -131,12 +174,13 @@ blender -b -P tools/vdb2volume.py -- dust_0001.vdb dust_0001 density
 
 The renderer and the tools are MIT, see [LICENSE](LICENSE).
 
-The solver in `dust/` is GPL-3.0-or-later, see [dust/LICENSE](dust/LICENSE). Its shaders were written from scratch, but the order of the steps, the units and several constants follow Blender's gas solver, which is GPL. The two parts are separate programs that only share files on disk and the small launcher in `tools/browser.mjs`.
+The solvers in `dust/` and `cloth/` are GPL-3.0-or-later, see [dust/LICENSE](dust/LICENSE) and [cloth/LICENSE](cloth/LICENSE). Their shaders were written from scratch, but the order of the steps, the units and several constants follow Blender's own solvers, which are GPL. The parts are separate programs that only share files on disk and the small launcher in `tools/browser.mjs`.
 
 ## Credits
 
 - Gas solver that the dust part follows: Mantaflow by Tobias Pfaff and Nils Thuerey, and its integration in Blender by the Blender authors.
-- Fine detail: Theodore Kim et al., "Wavelet Turbulence for Fluid Simulation" (SIGGRAPH 2008).
+- Cloth solver that the cloth part follows: Blender by the Blender authors, after Baraff and Witkin, "Large Steps in Cloth Simulation" (SIGGRAPH 1998), and Choi and Ko, "Stable but Responsive Cloth" (SIGGRAPH 2002).
+- Fine detail of the dust: Theodore Kim et al., "Wavelet Turbulence for Fluid Simulation" (SIGGRAPH 2008).
 - Owen scrambled Sobol points: Brent Burley, "Practical Hash-based Owen Scrambling" (JCGT 2020), with the hash constants published by Nathan Vegdahl.
 - Pixel hash: PCG, from Mark Jarzynski and Marc Olano, "Hash Functions for GPU Rendering" (JCGT 2020).
 - Tone curve of the PNG and the viewer: Krzysztof Narkowicz's ACES fit.
