@@ -1,0 +1,8 @@
+{
+  "camera": { "from": [7.5, -9, 2.2], "to": [0, 0, 2.1], "fov": 44 },
+  "sun": { "azimuth": 145, "elevation": 28, "strength": 4, "color": [1, 0.9, 0.76] },
+  "sky": { "low": [0.42, 0.40, 0.38], "high": [0.16, 0.22, 0.34] },
+  "medium": { "density": 1, "albedo": [0.9, 0.77, 0.6], "anisotropy": 0.45 },
+  "ground": { "on": true, "height": 0, "albedo": [0.42, 0.30, 0.19], "size": 2000 },
+  "bounces": 4
+}

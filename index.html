@@ -1,0 +1,34 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Sunmote</title>
+<style>
+body{margin:0;background:#16181a;color:#dfe2e4;font:14px/1.5 system-ui,sans-serif;display:flex;min-height:100vh}
+main{flex:1;display:grid;place-items:center;min-width:0}canvas{max-width:100%;max-height:100vh;cursor:grab;touch-action:none}
+aside{width:250px;padding:18px;background:#1f2225;box-sizing:border-box}label{display:block;margin:12px 0 0}label span{float:right;color:#9aa3a9}input{width:100%;accent-color:#d99a4e}
+#info{color:#9aa3a9;margin-top:18px;white-space:pre-line}
+@media(max-width:760px){body{flex-direction:column}aside{width:100%}}
+</style>
+<main><canvas id="c" width="960" height="600"></canvas></main>
+<aside><b>Sunmote</b><div id="ui"></div><div id="info">Starting</div></aside>
+<script type="module">
+import { openDevice, VolumeRenderer } from './src/renderer.js'; import { plume } from './src/plume.js';
+const $ = q => document.querySelector(q), cv = $('#c'), info = $('#info');
+try {
+  const { device, info: gpu } = await openDevice(), fmt = navigator.gpu.getPreferredCanvasFormat(), ctx = cv.getContext('webgpu'); ctx.configure({ device, format: fmt });
+  const R = await new VolumeRenderer(device, cv.width, cv.height).init(), s = { sun: {}, medium: {} };
+  let vol = plume(128), a = .69, e = .02, dist = 11.7, dirty = true, limit = 512; R.setVolume(vol);
+  const cam = () => ({ from: [Math.sin(a) * Math.cos(e) * dist, -Math.cos(a) * Math.cos(e) * dist, 1.9 + Math.sin(e) * dist], to: [0, 0, 1.9], fov: 38 });
+  const slider = (name, lo, hi, v, set) => { const l = document.createElement('label'), o = document.createElement('span'), i = Object.assign(document.createElement('input'), { type: 'range', min: lo, max: hi, step: (hi - lo) / 200 }); i.value = v; l.append(name, o, i); $('#ui').append(l); const f = () => { o.textContent = (+i.value).toFixed(2); set(+i.value); dirty = true; }; i.oninput = f; f(); };
+  slider('Density', .1, 6, 1, v => s.medium.density = v); slider('Forward scattering', -.8, .9, .45, v => s.medium.anisotropy = v);
+  slider('Sun height', 3, 88, 28, v => s.sun.elevation = v); slider('Sun direction', 0, 360, 145, v => s.sun.azimuth = v); slider('Bounces', 0, 12, 4, v => s.bounces = Math.round(v));
+  let drag = null; cv.onpointerdown = q => { drag = [q.clientX, q.clientY]; cv.setPointerCapture(q.pointerId); }; cv.onpointerup = () => drag = null;
+  cv.onpointermove = q => { if (!drag) return; a -= (q.clientX - drag[0]) * .006; e = Math.min(1.45, Math.max(-.12, e + (q.clientY - drag[1]) * .005)); drag = [q.clientX, q.clientY]; dirty = true; };
+  cv.addEventListener('wheel', q => { q.preventDefault(); dist = Math.min(40, Math.max(3, dist * Math.exp(q.deltaY * .001))); dirty = true; }, { passive: false });
+  const frame = async () => {
+    try {
+      if (dirty) { dirty = false; R.setScene({ ...s, camera: cam() }); }
+      if (R.samples < limit) { const t = performance.now(); await R.render(1); await R.view(ctx, fmt); info.textContent = `${gpu.vendor} ${gpu.architecture}\n${vol.dims.join(' x ')} voxels\n${R.samples} samples, ${(performance.now() - t).toFixed(1)} ms each`; }
+      requestAnimationFrame(frame);
+    } catch (x) { info.textContent = 'Stopped: ' + x.message; }
+  };
+  frame();
+} catch (x) { info.textContent = x.message; }
+</script></html>
